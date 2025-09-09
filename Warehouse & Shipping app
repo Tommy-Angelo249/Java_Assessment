@@ -1,0 +1,310 @@
+package Assignment;
+
+import java.time.LocalDate;
+import java.util.*;
+class Item {
+    protected String sku;
+    protected String name;
+    protected double unitPrice;
+    protected int qtyOnHand;
+
+    public Item(String sku, String name, double unitPrice, int qtyOnHand) {
+        this.sku = sku;
+        this.name = name;
+        this.unitPrice = unitPrice;
+        setQtyOnHand(qtyOnHand);
+    }
+
+    public String getSku() {
+        return sku;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public double getUnitPrice() {
+        return unitPrice;
+    }
+
+    public int getQtyOnHand() {
+        return qtyOnHand;
+    }
+
+    public void setQtyOnHand(int qtyOnHand) {
+        if (qtyOnHand >= 0)
+            this.qtyOnHand = qtyOnHand;
+        else
+            System.out.println("Quantity cannot be negative.");
+    }
+
+    public void receive(int qty) {
+        if (qty > 0) {
+            qtyOnHand += qty;
+            System.out.println(qty + " units received for " + name);
+        } else {
+            System.out.println("Invalid receive quantity.");
+        }
+    }
+
+    public boolean pickPack(int qty) {
+        if (qty > 0 && qty <= qtyOnHand) {
+            qtyOnHand -= qty;
+            System.out.println(qty + " units picked and packed for " + name);
+            return true;
+        }
+        System.out.println("Insufficient quantity to pick.");
+        return false;
+    }
+
+    public void pickPack() {
+        System.out.println("Picking and packing item: " + name);
+    }
+
+    public double shippingCost(double weight) {
+        return weight * 1.5;
+    }
+
+    public double shippingCost(double weight, double distance, boolean priority) {
+        double cost = weight * distance * 0.02;
+        if (priority) cost *= 1.5;
+        return cost;
+    }
+
+    @Override
+    public String toString() {
+        return String.format("Item[SKU=%s, Name=%s, UnitPrice=%.2f, Qty=%d]", sku, name, unitPrice, qtyOnHand);
+    }
+}
+class FragileItem extends Item {
+    private String handlingInstructions;
+
+    public FragileItem(String sku, String name, double unitPrice, int qtyOnHand, String handlingInstructions) {
+        super(sku, name, unitPrice, qtyOnHand);
+        this.handlingInstructions = handlingInstructions;
+    }
+
+    @Override
+    public void pickPack() {
+        System.out.println("Handling fragile item carefully: " + name);
+        System.out.println("Instructions: " + handlingInstructions);
+        super.pickPack();
+    }
+
+    @Override
+    public double shippingCost(double weight) {
+        return super.shippingCost(weight) * 1.3;
+    }
+}
+class PerishableItem extends Item {
+    private LocalDate expiryDate;
+    private String storageTemperature;
+
+    public PerishableItem(String sku, String name, double unitPrice, int qtyOnHand, LocalDate expiryDate, String storageTemperature) {
+        super(sku, name, unitPrice, qtyOnHand);
+        this.expiryDate = expiryDate;
+        this.storageTemperature = storageTemperature;
+    }
+
+    @Override
+    public void pickPack() {
+        System.out.println("Handling perishable item: " + name);
+        System.out.println("Store at: " + storageTemperature);
+        System.out.println("Expiry Date: " + expiryDate);
+        super.pickPack();
+    }
+
+    @Override
+    public double shippingCost(double weight) {
+        return super.shippingCost(weight) * 1.5;
+    }
+}
+class Warehouse {
+    private String whId;
+    private String location;
+    private int capacity;
+    private List<Item> inventory;
+
+    public Warehouse(String whId, String location, int capacity) {
+        this.whId = whId;
+        this.location = location;
+        this.capacity = capacity;
+        this.inventory = new ArrayList<>();
+    }
+
+    public void receiveItem(Item item, int qty) {
+        if (qty <= 0) {
+            System.out.println("Invalid quantity.");
+            return;
+        }
+
+        int totalQtyAfter = getCurrentInventoryCount() + qty;
+        if (totalQtyAfter > capacity) {
+            System.out.println("Not enough warehouse capacity.");
+            return;
+        }
+
+        Item found = findItemBySKU(item.getSku());
+        if (found != null) {
+            found.receive(qty);
+        } else {
+            item.receive(qty);
+            inventory.add(item);
+        }
+    }
+
+    public Item findItemBySKU(String sku) {
+        for (Item i : inventory) {
+            if (i.getSku().equals(sku)) {
+                return i;
+            }
+        }
+        return null;
+    }
+
+    public int getCurrentInventoryCount() {
+        int count = 0;
+        for (Item i : inventory) {
+            count += i.getQtyOnHand();
+        }
+        return count;
+    }
+
+    public List<Item> getInventory() {
+        return inventory;
+    }
+
+    public void printInventory() {
+        System.out.println("\n--- Warehouse Inventory (" + location + ") ---");
+        for (Item i : inventory) {
+            System.out.println(i);
+        }
+        System.out.println("Total items: " + getCurrentInventoryCount() + "/" + capacity + "\n");
+    }
+}
+class Shipment {
+    private String shipId;
+    private String destination;
+    private Map<Item, Integer> items;
+    private String status;
+    private String carrier;
+
+    public Shipment(String shipId, String destination, String carrier) {
+        this.shipId = shipId;
+        this.destination = destination;
+        this.carrier = carrier;
+        this.items = new HashMap<>();
+        this.status = "CREATED";
+    }
+
+    public void addItem(Item item, int qty) {
+        if (qty <= 0) {
+            System.out.println("Invalid shipment quantity.");
+            return;
+        }
+        items.put(item, qty);
+    }
+
+    public Map<Item, Integer> getItems() {
+        return items;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public void updateStatus(String newStatus) {
+        if (newStatus.equals("CREATED") || newStatus.equals("IN_TRANSIT") || newStatus.equals("DELIVERED")) {
+            this.status = newStatus;
+            System.out.println("Shipment " + shipId + " status updated to " + newStatus);
+        } else {
+            System.out.println("Invalid status.");
+        }
+    }
+
+    public void printSummary() {
+        System.out.println("\n--- Shipment Summary ---");
+        System.out.println("Shipment ID: " + shipId);
+        System.out.println("Destination: " + destination);
+        System.out.println("Carrier: " + carrier);
+        System.out.println("Status: " + status);
+        System.out.println("Items:");
+        for (Map.Entry<Item, Integer> entry : items.entrySet()) {
+            System.out.println("  " + entry.getKey().getName() + " - Qty: " + entry.getValue());
+        }
+    }
+}
+class LogisticsService {
+
+    public void processInbound(Warehouse warehouse, Item item, int qty) {
+        warehouse.receiveItem(item, qty);
+    }
+
+    public boolean processOutbound(Warehouse warehouse, Shipment shipment) {
+        for (Map.Entry<Item, Integer> entry : shipment.getItems().entrySet()) {
+            Item warehouseItem = warehouse.findItemBySKU(entry.getKey().getSku());
+            if (warehouseItem == null || warehouseItem.getQtyOnHand() < entry.getValue()) {
+                System.out.println("Not enough inventory for item " + entry.getKey().getName());
+                return false;
+            }
+        }
+
+        for (Map.Entry<Item, Integer> entry : shipment.getItems().entrySet()) {
+            Item warehouseItem = warehouse.findItemBySKU(entry.getKey().getSku());
+            for (int i = 0; i < entry.getValue(); i++) {
+                warehouseItem.pickPack(); // Polymorphic behavior
+            }
+            warehouseItem.pickPack(entry.getValue());
+        }
+
+        shipment.updateStatus("IN_TRANSIT");
+        return true;
+    }
+
+    public void updateTracking(Shipment shipment, String newStatus) {
+        shipment.updateStatus(newStatus);
+    }
+
+    public double calculateShippingCost(Shipment shipment, double weight, double distance, boolean priority) {
+        double totalCost = 0.0;
+        for (Map.Entry<Item, Integer> entry : shipment.getItems().entrySet()) {
+            Item item = entry.getKey();
+            int qty = entry.getValue();
+            totalCost += item.shippingCost(weight) * qty;
+        }
+        if (priority) {
+            totalCost *= 1.5;
+        }
+        return totalCost;
+    }
+}
+public class Assig11 {
+    public static void main(String[] args) {
+        Warehouse warehouse = new Warehouse("WH001", "New York", 500);
+        Item laptop = new Item("SKU001", "Laptop", 1200.0, 0);
+        FragileItem glassware = new FragileItem("SKU002", "Glassware Set", 50.0, 0, "Handle with care");
+        PerishableItem milk = new PerishableItem("SKU003", "Milk", 2.5, 0, LocalDate.now().plusDays(7), "Keep refrigerated");
+        LogisticsService logistics = new LogisticsService();
+        logistics.processInbound(warehouse, laptop, 50);
+        logistics.processInbound(warehouse, glassware, 20);
+        logistics.processInbound(warehouse, milk, 100);
+        warehouse.printInventory();
+        Shipment shipment1 = new Shipment("SHIP001", "Los Angeles", "FedEx");
+        shipment1.addItem(laptop, 5);
+        shipment1.addItem(glassware, 3);
+        shipment1.addItem(milk, 10);
+        boolean shipped = logistics.processOutbound(warehouse, shipment1);
+        if (shipped) {
+            System.out.println("Shipment dispatched successfully.");
+        }
+        warehouse.printInventory();
+        logistics.updateTracking(shipment1, "IN_TRANSIT");
+        logistics.updateTracking(shipment1, "DELIVERED");
+        shipment1.printSummary();
+        double weight = 50.0;
+        double distance = 3000.0;
+        boolean priority = true;
+        double cost = logistics.calculateShippingCost(shipment1, weight, distance, priority);
+        System.out.printf("\nShipping Cost (Polymorphic + Priority): $%.2f\n", cost);
+    }
+}
