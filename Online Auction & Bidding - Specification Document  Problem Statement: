@@ -1,0 +1,562 @@
+package java_assignment;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Scanner;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
+import java.util.stream.Collectors;
+
+	enum AuctionStatus {
+	    OPEN, CLOSED, SETTLED
+	}
+	enum SettlementStatus {
+	    PENDING_PAYMENT, PENDING_TRANSFER, COMPLETED
+	}
+	class AuctionItem {
+	    private int itemId;
+	    private String name;
+	    private String description;
+	    private double reservePrice;
+	    public AuctionItem(int itemId, String name, String description, double reservePrice) {
+	        this.itemId = itemId;
+	        this.name = name;
+	        this.description = description;
+	        this.reservePrice = reservePrice;
+	    }
+	    public int getItemId() { return itemId; }
+	    public String getName() { return name; }
+	    public double getReservePrice() { return reservePrice; }
+	    @Override
+	    public String toString() {
+	        return "Item #" + itemId + ": " + name + " (Reserve: $" + String.format("%.2f", reservePrice) + ")";
+	    }
+	}
+	class User {
+	    private int userId;
+	    private String name;
+	    public User(int userId, String name) {
+	        this.userId = userId;
+	        this.name = name;
+	    }
+	    public int getUserId() { return userId; }
+	    public String getName() { return name; }
+	    @Override
+	    public boolean equals(Object o) {
+	        if (this == o) return true;
+	        if (o == null || getClass() != o.getClass()) return false;
+	        User user = (User) o;
+	        return userId == user.userId;
+	    }
+	    @Override
+	    public int hashCode() {
+	        return Integer.hashCode(userId);
+	    }
+	}
+	class Seller extends User {
+	    public Seller(int sellerId, String name) {
+	        super(sellerId, name);
+	    }
+	    @Override
+	    public String toString() {
+	        return "Seller #" + getUserId() + ": " + getName();
+	    }
+	}
+	class Bidder extends User {
+	    public Bidder(int bidderId, String name) {
+	        super(bidderId, name);
+	    }
+	    @Override
+	    public String toString() {
+	        return "Bidder #" + getUserId() + ": " + getName();
+	    }
+	}
+	class Bid {
+	    private int bidId;
+	    private Bidder bidder;
+	    private double amount;
+	    private LocalDateTime timestamp;
+	    public Bid(int bidId, Bidder bidder, double amount) {
+	        this.bidId = bidId;
+	        this.bidder = bidder;
+	        this.amount = amount;
+	        this.timestamp = LocalDateTime.now();
+	    }
+	    public int getBidId() { return bidId; }
+	    public Bidder getBidder() { return bidder; }
+	    public double getAmount() { return amount; }
+	    public LocalDateTime getTimestamp() { return timestamp; }
+	    public static Comparator<Bid> BidComparator = (b1, b2) -> {
+	        int amountComparison = Double.compare(b2.getAmount(), b1.getAmount());
+	        if (amountComparison != 0) {
+	            return amountComparison;
+	        }
+	        return b2.getTimestamp().compareTo(b1.getTimestamp());
+	    };
+	    @Override
+	    public String toString() {
+	        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("HH:mm:ss");
+	        return String.format("$%.2f", amount) + " by " + bidder.getName() + " at " + timestamp.format(formatter);
+	    }
+	}
+	class Auction {
+	    private int auctionId;
+	    private AuctionItem item;
+	    private Seller seller;
+	    private LocalDateTime startWindow;
+	    private LocalDateTime endWindow;
+	    private AuctionStatus status;
+	    private List<Bid> bids;
+	    public Auction(int auctionId, AuctionItem item, Seller seller, LocalDateTime startWindow, LocalDateTime endWindow) {
+	        this.auctionId = auctionId;
+	        this.item = item;
+	        this.seller = seller;
+	        this.startWindow = startWindow;
+	        this.endWindow = endWindow;
+	        this.status = AuctionStatus.OPEN;
+	        this.bids = new ArrayList<>();
+	    }
+	    public int getAuctionId() { return auctionId; }
+	    public AuctionItem getItem() { return item; }
+	    public Seller getSeller() { return seller; }
+	    public LocalDateTime getStartWindow() { return startWindow; }
+	    public LocalDateTime getEndWindow() { return endWindow; }
+	    public AuctionStatus getStatus() { return status; }
+	    public void setStatus(AuctionStatus status) { this.status = status; }
+	    public List<Bid> getBids() { return bids; }
+	    public boolean placeBid(Bid bid) {
+	        LocalDateTime now = LocalDateTime.now();
+	        if (now.isBefore(startWindow) || now.isAfter(endWindow)) {
+	            return false;
+	        }
+	        Optional<Bid> currentHighestBid = getHighestBid();
+	        if (currentHighestBid.isPresent() && bid.getAmount() <= currentHighestBid.get().getAmount()) {
+	            return false;
+	        }
+	        bids.add(bid);
+	        bids.sort(Bid.BidComparator);
+	        return true;
+	    }
+	    public Optional<Bid> getHighestBid() {
+	        return bids.isEmpty() ? Optional.empty() : Optional.of(bids.get(0));
+	    }
+	    @Override
+	    public String toString() {
+	        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+	        String highestBidStr = getHighestBid().map(bid -> String.format("$%.2f by %s", bid.getAmount(), bid.getBidder().getName())).orElse("None");
+	        return "Auction #" + auctionId + " - Item: " + item.getName() + 
+	               " | Seller: " + seller.getName() + 
+	               " | Status: " + status + 
+	               "\n   Window: " + startWindow.format(formatter) + " to " + endWindow.format(formatter) + 
+	               "\n   Highest Bid: " + highestBidStr;
+	    }
+	}
+	class Winner {
+	    private Bidder bidder;
+	    private double finalPrice;
+
+	    public Winner(Bidder bidder, double finalPrice) {
+	        this.bidder = bidder;
+	        this.finalPrice = finalPrice;
+	    }
+	    public Bidder getBidder() { return bidder; }
+	    public double getFinalPrice() { return finalPrice; }	    @Override
+	    public String toString() {
+	        return "Winner: " + bidder.getName() + " | Final Price: $" + String.format("%.2f", finalPrice);
+	    }
+	}
+	class Settlement {
+	    private int settlementId;
+	    private Auction auction;
+	    private Winner winner;
+	    private SettlementStatus status;
+	    public Settlement(int settlementId, Auction auction, Winner winner) {
+	        this.settlementId = settlementId;
+	        this.auction = auction;
+	        this.winner = winner;
+	        this.status = SettlementStatus.PENDING_PAYMENT;
+	    }
+	    public int getSettlementId() { return settlementId; }
+	    public Auction getAuction() { return auction; }
+	    public Winner getWinner() { return winner; }
+	    public SettlementStatus getStatus() { return status; }
+
+	    public void setStatus(SettlementStatus status) { this.status = status; }
+	    @Override
+	    public String toString() {
+	        return "Settlement #" + settlementId + " (Auction #" + auction.getAuctionId() + "): " + 
+	               auction.getItem().getName() + 
+	               "\n   " + winner.toString() + 
+	               "\n   Status: " + status;
+	    }
+	}
+	class AuctionSystem {
+	    private Map<Integer, Seller> sellers = new HashMap<>();
+	    private Map<Integer, Bidder> bidders = new HashMap<>();
+	    private Map<Integer, AuctionItem> items = new HashMap<>();
+	    private Map<Integer, Auction> auctions = new HashMap<>();
+	    private Map<Integer, Settlement> settlements = new HashMap<>();
+	    private int nextSellerId = 1;
+	    private int nextBidderId = 1;
+	    private int nextItemId = 101;
+	    private int nextAuctionId = 1001;
+	    private int nextSettlementId = 5001;
+	    private int nextBidId = 90001;
+	    public Seller addSeller(String name) {
+	        Seller seller = new Seller(nextSellerId++, name);
+	        sellers.put(seller.getUserId(), seller);
+	        return seller;
+	    }
+	    public Optional<Seller> getSeller(int id) { return Optional.ofNullable(sellers.get(id)); }
+	    public List<Seller> getAllSellers() { return new ArrayList<>(sellers.values()); }
+
+	    public AuctionItem addItem(int sellerId, String name, String description, double reservePrice) {
+	        if (!sellers.containsKey(sellerId)) return null;
+	        AuctionItem item = new AuctionItem(nextItemId++, name, description, reservePrice);
+	        items.put(item.getItemId(), item);
+	        return item;
+	    }
+	    public Optional<AuctionItem> getItem(int id) { return Optional.ofNullable(items.get(id)); }
+	    public Bidder registerBidder(String name) {
+	        Bidder bidder = new Bidder(nextBidderId++, name);
+	        bidders.put(bidder.getUserId(), bidder);
+	        return bidder;
+	    }
+	    public Optional<Bidder> getBidder(int id) { return Optional.ofNullable(bidders.get(id)); }
+	    public List<Bidder> getAllBidders() { return new ArrayList<>(bidders.values()); }
+	    public Auction createAuction(int itemId, int sellerId, LocalDateTime start, LocalDateTime end) {
+	        Optional<AuctionItem> itemOpt = Optional.ofNullable(items.get(itemId));
+	        Optional<Seller> sellerOpt = Optional.ofNullable(sellers.get(sellerId));
+	        if (!itemOpt.isPresent() || !sellerOpt.isPresent() || start.isAfter(end) || start.isBefore(LocalDateTime.now())) {
+	            return null;
+	        }
+	        Auction auction = new Auction(nextAuctionId++, itemOpt.get(), sellerOpt.get(), start, end);
+	        auctions.put(auction.getAuctionId(), auction);
+	        return auction;
+	    }
+	    public Optional<Auction> getAuction(int id) { return Optional.ofNullable(auctions.get(id)); }
+public List<Auction> getAllAuctions() { return new ArrayList<>(auctions.values()); }	    public String placeBid(int auctionId, int bidderId, double amount) {
+	        Optional<Auction> auctionOpt = getAuction(auctionId);
+	        Optional<Bidder> bidderOpt = getBidder(bidderId);
+	        if (!auctionOpt.isPresent()) return "Error: Auction not found.";
+	        if (!bidderOpt.isPresent()) return "Error: Bidder not found.";
+	        Auction auction = auctionOpt.get();
+	        LocalDateTime now = LocalDateTime.now();
+	        if (auction.getStatus() != AuctionStatus.OPEN) {
+	            return "Error: Auction is " + auction.getStatus() + ". Bids can only be placed on OPEN auctions.";
+	        }
+	        if (now.isBefore(auction.getStartWindow()) || now.isAfter(auction.getEndWindow())) {
+	            return "Error: Bid is outside the auction window (" + auction.getStartWindow() + " to " + auction.getEndWindow() + ").";
+	        }
+	        Bid newBid = new Bid(nextBidId++, bidderOpt.get(), amount);
+	        if (auction.placeBid(newBid)) {
+	            Optional<Bid> highestBid = auction.getHighestBid();
+	            String message = "Success: Bid placed. ";
+	            if (highestBid.isPresent()) {
+	                message += "Current Highest Bid: $" + String.format("%.2f", highestBid.get().getAmount());
+	            } else {
+	                message += "You are the first bidder.";
+	            }
+	            return message;
+	        } else {
+	            Optional<Bid> highestBid = auction.getHighestBid();
+	            double requiredAmount = highestBid.isPresent() ? highestBid.get().getAmount() + 0.01 : auction.getItem().getReservePrice();
+	            return "Error: Bid must exceed current highest bid. Required amount: $" + String.format("%.2f", requiredAmount);
+	        }
+	    }
+	    public String closeAuction(int auctionId) {
+	        Optional<Auction> auctionOpt = getAuction(auctionId);
+	        if (!auctionOpt.isPresent()) return "Error: Auction not found.";
+	        Auction auction = auctionOpt.get();
+	        if (auction.getStatus() != AuctionStatus.OPEN) return "Error: Auction already closed or settled.";
+	        Optional<Bid> winningBidOpt = auction.getHighestBid();
+	        auction.setStatus(AuctionStatus.CLOSED);
+	        if (winningBidOpt.isPresent()) {
+	            Bid winningBid = winningBidOpt.get();
+	            if (winningBid.getAmount() >= auction.getItem().getReservePrice()) {
+	                 Winner winner = new Winner(winningBid.getBidder(), winningBid.getAmount());
+	                 Settlement settlement = new Settlement(nextSettlementId++, auction, winner);
+	                 settlements.put(settlement.getSettlementId(), settlement);
+	                 
+	                 return String.format("Auction #%d CLOSED. Winner: %s | Final Price: $%.2f. Settlement #%d created.", 
+	                                      auctionId, winner.getBidder().getName(), winner.getFinalPrice(), settlement.getSettlementId());
+	            } else {
+	                return String.format("Auction #%d CLOSED. No winner - highest bid ($%.2f) below reserve price ($%.2f).", 
+	                                     auctionId, winningBid.getAmount(), auction.getItem().getReservePrice());
+	            }
+	        } else {
+	            return "Auction #" + auctionId + " CLOSED. No bids received.";
+	        }
+	    }
+	    public String settlePayment(int settlementId) {
+	        Optional<Settlement> settlementOpt = Optional.ofNullable(settlements.get(settlementId));
+	        if (!settlementOpt.isPresent()) return "Error: Settlement not found.";
+	        Settlement settlement = settlementOpt.get();
+	        if (settlement.getStatus() == SettlementStatus.PENDING_TRANSFER) return "Error: Payment already received, awaiting transfer.";
+	        if (settlement.getStatus() == SettlementStatus.COMPLETED) return "Error: Settlement already completed."; 
+	        settlement.setStatus(SettlementStatus.PENDING_TRANSFER);
+	        return String.format("Settlement #%d: Payment received from %s for $%.2f. Item transfer is now PENDING_TRANSFER.", 
+	                             settlementId, settlement.getWinner().getBidder().getName(), settlement.getWinner().getFinalPrice());
+	    }
+	    public String completeTransfer(int settlementId) {
+	        Optional<Settlement> settlementOpt = Optional.ofNullable(settlements.get(settlementId));
+	        if (!settlementOpt.isPresent()) return "Error: Settlement not found.";
+	        Settlement settlement = settlementOpt.get();
+	        if (settlement.getStatus() == SettlementStatus.PENDING_PAYMENT) return "Error: Payment not yet received.";
+	        if (settlement.getStatus() == SettlementStatus.COMPLETED) return "Error: Settlement already completed.";
+	        settlement.setStatus(SettlementStatus.COMPLETED);
+	        settlement.getAuction().setStatus(AuctionStatus.SETTLED);
+	        return String.format("Settlement #%d: Item '%s' successfully transferred to %s. Auction is SETTLED. Process completed.", 
+	                             settlementId, settlement.getAuction().getItem().getName(), settlement.getWinner().getBidder().getName());
+	    }
+	    public List<Settlement> getAllSettlements() {
+	        return new ArrayList<>(settlements.values());
+	    }
+	}
+	public class OnlineAuctionApp {
+	    private static AuctionSystem system = new AuctionSystem();
+	    private static Scanner scanner = new Scanner(System.in);
+	    private static final DateTimeFormatter DATETIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+	    public static void main(String[] args) {
+	        Seller s1 = system.addSeller("Alice Smith");
+	        AuctionItem i1 = system.addItem(s1.getUserId(), "Vintage Watch", "A classic timepiece.", 500.00);
+	        Bidder b1 = system.registerBidder("Bob Johnson");
+	        Bidder b2 = system.registerBidder("Charlie Brown");
+	        LocalDateTime start = LocalDateTime.now().plusMinutes(1);
+	        LocalDateTime end = start.plusHours(1);
+	        system.createAuction(i1.getItemId(), s1.getUserId(), start, end);
+	        displayMenu();
+	    }
+
+	    private static void displayMenu() {
+	        int choice = -1;
+	        while (choice != 9) {
+	            System.out.println("\n--- Online Auction System Menu ---");
+	            System.out.println("1. Add Seller");
+	            System.out.println("2. Add Item");
+	            System.out.println("3. Register Bidder");
+	            System.out.println("4. Create Auction");
+	            System.out.println("5. Place Bid");
+	            System.out.println("6. Close Auction");
+	            System.out.println("7. Settle Payment / Complete Transfer");
+	            System.out.println("8. Display Auctions");
+	            System.out.println("9. Exit");
+	            System.out.print("Enter choice: ");
+	            try {
+	                String input = scanner.nextLine().trim();
+	                if (input.isEmpty()) continue;
+	                choice = Integer.parseInt(input);
+	                switch (choice) {
+	                    case 1: addSeller(); break;
+	                    case 2: addItem(); break;
+	                    case 3: registerBidder(); break;
+	                    case 4: createAuction(); break;
+	                    case 5: placeBid(); break;
+	                    case 6: closeAuction(); break;
+	                    case 7: settlePaymentOrTransfer(); break;
+	                    case 8: displayAuctions(); break;
+	                    case 9: System.out.println("Exiting system. Goodbye!"); break;
+	                    default: System.out.println("Invalid choice. Please try again.");
+	                }
+	            } catch (NumberFormatException e) {
+	                System.out.println("Invalid input. Please enter a number.");
+	            } catch (Exception e) {
+	                System.out.println("An unexpected error occurred: " + e.getMessage());
+	            }
+	        }
+	    }
+	    private static void addSeller() {
+	        System.out.print("Enter Seller Name: ");
+	        String name = scanner.nextLine();
+	        if (name.trim().isEmpty()) {
+	            System.out.println("Seller name cannot be empty.");
+	            return;
+	        }
+	        Seller seller = system.addSeller(name);
+	        System.out.println("Seller added: " + seller);
+	    }
+	    private static void addItem() {
+	        if (system.getAllSellers().isEmpty()) {
+	            System.out.println("No sellers exist. Please add a seller first.");
+	            return;
+	        }
+	        System.out.println("\n--- Existing Sellers ---");
+	        system.getAllSellers().forEach(System.out::println);
+	        System.out.print("Enter Seller ID for the item: ");
+	        int sellerId = readInt();
+	        Optional<Seller> sellerOpt = system.getSeller(sellerId);
+	        if (!sellerOpt.isPresent()) {
+	            System.out.println("Invalid Seller ID.");
+	            return;
+	        }
+	        System.out.print("Enter Item Name: ");
+	        String name = scanner.nextLine();
+	        System.out.print("Enter Item Description: ");
+	        String description = scanner.nextLine();
+	        System.out.print("Enter Reserve Price (e.g., 100.00): ");
+	        double reservePrice = readDouble();
+	        if (name.trim().isEmpty() || reservePrice <= 0) {
+	            System.out.println("Invalid item details.");
+	            return;
+	        }
+	        AuctionItem item = system.addItem(sellerId, name, description, reservePrice);
+	        if (item != null) {
+	            System.out.println("Item added: " + item);
+	        } else {
+	            System.out.println("Failed to add item. Check Seller ID.");
+	        }
+	    }
+	    private static void registerBidder() {
+	        System.out.print("Enter Bidder Name: ");
+	        String name = scanner.nextLine();
+	        if (name.trim().isEmpty()) {
+	            System.out.println("Bidder name cannot be empty.");
+	            return;
+	        }
+	        Bidder bidder = system.registerBidder(name);
+	        System.out.println("Bidder registered: " + bidder);
+	    }
+	    private static void createAuction() {
+	        System.out.println("\n--- Items ---");
+	        system.getAllAuctions().stream()
+	              .map(Auction::getItem)
+	              .forEach(System.out::println);
+	        System.out.print("Enter Item ID to auction: ");
+	        int itemId = readInt();
+	        Optional<AuctionItem> itemOpt = system.getItem(itemId);
+	        if (!itemOpt.isPresent()) {
+	            System.out.println("Invalid Item ID.");
+	            return;
+	        }
+	        System.out.println("\n--- Sellers ---");
+	        system.getAllSellers().forEach(System.out::println);
+	        System.out.print("Enter Seller ID for the auction: ");
+	        int sellerId = readInt();
+	        System.out.print("Enter Start Date and Time (format YYYY-MM-DD HH:MM): ");
+	        LocalDateTime start;
+	        try {
+	            start = LocalDateTime.parse(scanner.nextLine(), DATETIME_FORMATTER);
+	        } catch (Exception e) {
+	            System.out.println("Invalid date/time format.");
+	            return;
+	        }
+	        System.out.print("Enter End Date and Time (format YYYY-MM-DD HH:MM): ");
+	        LocalDateTime end;
+	        try {
+	            end = LocalDateTime.parse(scanner.nextLine(), DATETIME_FORMATTER);
+	        } catch (Exception e) {
+	            System.out.println("Invalid date/time format.");
+	            return;
+	        }
+	        if (start.isAfter(end) || start.isBefore(LocalDateTime.now().minusMinutes(1))) {
+	            System.out.println("Invalid dates. Start time must be before end time and not significantly in the past.");
+	            return;
+	        }
+	        Auction auction = system.createAuction(itemId, sellerId, start, end);
+	        if (auction != null) {
+	            System.out.println("Auction created: " + auction.getAuctionId());
+	        } else {
+	            System.out.println("Failed to create auction. Check IDs or date/time windows.");
+	        }
+	    }
+	    private static void placeBid() {
+	        System.out.println("\n--- Open Auctions ---");
+	        List<Auction> openAuctions = system.getAllAuctions().stream()
+	                                         .filter(a -> a.getStatus() == AuctionStatus.OPEN)
+	                                         .collect(Collectors.toList());
+	        openAuctions.forEach(a -> System.out.println(a.toString()));
+	        if (openAuctions.isEmpty()) {
+	            System.out.println("No open auctions currently.");
+	            return;
+	        }
+	        System.out.print("Enter Auction ID to bid on: ");
+	        int auctionId = readInt();
+	        System.out.println("\n--- Bidders ---");
+	        system.getAllBidders().forEach(System.out::println);
+	        System.out.print("Enter Bidder ID: ");
+	        int bidderId = readInt();
+	        System.out.print("Enter Bid Amount: ");
+	        double amount = readDouble();
+	        if (amount <= 0) {
+	            System.out.println("Bid amount must be positive.");
+	            return;
+	        }
+	        String result = system.placeBid(auctionId, bidderId, amount);
+	        System.out.println(result);
+	    }
+	    private static void closeAuction() {
+	        System.out.println("\n--- Open Auctions ---");
+	        List<Auction> openAuctions = system.getAllAuctions().stream()
+	                                         .filter(a -> a.getStatus() == AuctionStatus.OPEN)
+	                                         .collect(Collectors.toList());
+	        openAuctions.forEach(a -> System.out.println(a.toString()));
+	        
+	        if (openAuctions.isEmpty()) {
+	            System.out.println("No open auctions to close.");
+	            return;
+	        }
+	        System.out.print("Enter Auction ID to CLOSE: ");
+	        int auctionId = readInt();
+	        String result = system.closeAuction(auctionId);
+	        System.out.println(result);
+	    }
+	    private static void settlePaymentOrTransfer() {
+	        System.out.println("\n--- Pending Settlements ---");
+	        List<Settlement> pendingSettlements = system.getAllSettlements().stream()
+	                                                   .filter(s -> s.getStatus() != SettlementStatus.COMPLETED)
+	                                                   .collect(Collectors.toList());
+	        pendingSettlements.forEach(System.out::println);
+	        if (pendingSettlements.isEmpty()) {
+	            System.out.println("No pending settlements.");
+	            return;
+	        }
+	        System.out.print("Enter Settlement ID to process (Payment/Transfer): ");
+	        int settlementId = readInt();
+	        Optional<Settlement> settlementOpt = system.getAllSettlements().stream()
+	                                                   .filter(s -> s.getSettlementId() == settlementId)
+	                                                   .findFirst();
+	        if (!settlementOpt.isPresent()) {
+	            System.out.println("Invalid Settlement ID.");
+	            return;
+	        }
+	        Settlement settlement = settlementOpt.get();
+	        String result;
+	        if (settlement.getStatus() == SettlementStatus.PENDING_PAYMENT) {
+	            result = system.settlePayment(settlementId);
+	        } else if (settlement.getStatus() == SettlementStatus.PENDING_TRANSFER) {
+	            result = system.completeTransfer(settlementId);
+	        } else {
+	            result = "Settlement is already COMPLETED.";
+	        }
+	        System.out.println(result);
+	    } 
+	    private static void displayAuctions() {
+	        System.out.println("\n--- All Auctions ---");
+	        system.getAllAuctions().forEach(a -> {
+	            System.out.println("------------------------------------");
+	            System.out.println(a);
+	            a.getHighestBid().ifPresent(bid -> System.out.println("   (Highest Bidder: " + bid.getBidder().getName() + ")"));
+	        });
+	    }
+	    private static int readInt() {
+	        try {
+	            String line = scanner.nextLine().trim();
+	            return Integer.parseInt(line);
+	        } catch (NumberFormatException e) {
+	            System.out.print("Invalid number format. Please re-enter (0 to cancel): ");
+	            return readInt();
+	        }
+	    }  
+	    private static double readDouble() {
+	        try {
+	            String line = scanner.nextLine().trim();
+	            return Double.parseDouble(line);
+	        } catch (NumberFormatException e) {
+	            System.out.print("Invalid number format. Please re-enter (0.0 to cancel): ");
+	            return readDouble();
+	        }
+	    }
+	}
